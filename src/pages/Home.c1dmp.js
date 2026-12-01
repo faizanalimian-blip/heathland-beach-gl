@@ -1,0 +1,100 @@
+// Home page: featured homes and latest news.
+// The range cards are static (designed in the editor), so this code doesn't touch them.
+import wixLocationFrontend from 'wix-location-frontend';
+import { getHomepageData } from 'backend/homes.web';
+import { setText, setImage, setLink, onClickGo, show } from 'public/hb-ui.js';
+
+// Featured homes: the element IDs as they are in the editor (section14 > repeater10).
+const FEATURED = {
+    section: '#section14',
+    repeater: '#repeater10',
+    itemBox: '#box101',      // the card: clicking it opens the home
+    image: '#imageX12',
+    beds: '#text59',         // 1st chip: "3 bedrooms"
+    sleeps: '#text58',       // 2nd chip: "Sleeps 6"
+    size: '#text57',         // 3rd chip: "40ft x 20ft"
+    year: '#text56',         // 4th chip: "2025"
+    price: '#text62',        // H3 next to the button
+    viewBtn: '#button11',
+    range: '#featuredRange',
+    title: '#featuredTitle',
+    // Optional: skipped if they don't exist.
+    wasPrice: '#featuredWasPrice',
+    badge: '#featuredBadge',
+    allHomesBtn: '#allHomesBtn'
+};
+
+const NEWS = { section: '#newsSection', repeater: '#newsRepeater' };
+
+// Returns the element, or null if that ID is not on the page.
+// Calling a method on a missing element throws and stops all page code,
+// so every repeater is looked up through this first.
+function find(id) {
+    try {
+        const e = $w(id);
+        return e && e.id ? e : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+$w.onReady(async function () {
+    const featuredRep = find(FEATURED.repeater);
+    const newsRep = find(NEWS.repeater);
+
+    const missing = [[FEATURED.repeater, featuredRep], [NEWS.repeater, newsRep]]
+        .filter(([, el]) => !el).map(([id]) => id);
+    if (missing.length) console.warn('[Home] Repeaters not on the page (skipped):', missing.join(', '));
+
+    if (featuredRep) setupFeaturedRepeater(featuredRep);
+    if (newsRep) setupNewsRepeater(newsRep);
+
+    let data;
+    try {
+        data = await getHomepageData();
+    } catch (err) {
+        console.error('[Home] getHomepageData failed', err);
+        show($w, FEATURED.section, false);
+        show($w, NEWS.section, false);
+        return;
+    }
+    console.log('[Home] featured:', data.featured.length, 'posts:', data.posts.length);
+
+    if (featuredRep) {
+        featuredRep.data = data.featured;
+        show($w, FEATURED.section, data.featured.length > 0);
+    }
+    if (data.totalListed) setLink($w, FEATURED.allHomesBtn, '/homes-for-sale', 'View all ' + data.totalListed + ' homes');
+
+    if (newsRep) newsRep.data = data.posts;
+    show($w, NEWS.section, Boolean(newsRep) && data.posts.length > 0);
+});
+
+function setupFeaturedRepeater(rep) {
+    rep.onItemReady(($item, home) => {
+        setImage($item, FEATURED.image, home.mainImage, home.imageAlt);
+        setText($item, FEATURED.range, home.rangeTitle);
+        setText($item, FEATURED.title, home.title);
+        setText($item, FEATURED.beds, home.bedroomsText);
+        setText($item, FEATURED.sleeps, home.sleepsText);
+        setText($item, FEATURED.size, home.dimensionsText);
+        setText($item, FEATURED.year, home.yearText);
+        setText($item, FEATURED.price, home.priceText);
+        setText($item, FEATURED.wasPrice, home.wasPriceText);
+        setText($item, FEATURED.badge, home.badges.join('  ·  '));
+        setLink($item, FEATURED.viewBtn, home.url);
+        onClickGo($item, FEATURED.itemBox, () => wixLocationFrontend.to(home.url));
+    });
+}
+
+function setupNewsRepeater(rep) {
+    rep.onItemReady(($item, post) => {
+        setImage($item, '#newsImage', post.image, post.title);
+        setText($item, '#newsCategory', post.category);
+        setText($item, '#newsDate', post.dateText);
+        setText($item, '#newsTitle', post.title);
+        setText($item, '#newsExcerpt', post.excerpt);
+        setLink($item, '#newsReadMoreBtn', post.url);
+        onClickGo($item, '#newsItemBox', () => wixLocationFrontend.to(post.url));
+    });
+}
