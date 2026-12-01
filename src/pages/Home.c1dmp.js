@@ -1,8 +1,7 @@
-// Home page: featured homes and latest news.
-// The range cards are static (designed in the editor), so this code doesn't touch them.
+// Home page: featured homes, the five range cards and latest news.
 import wixLocationFrontend from 'wix-location-frontend';
 import { getHomepageData } from 'backend/homes.web';
-import { setText, setImage, setLink, onClickGo, show } from 'public/hb-ui.js';
+import { setText, setImage, setBoxBackground, setLink, onClickGo, show } from 'public/hb-ui.js';
 
 // Featured homes: the element IDs as they are in the editor (section14 > repeater10).
 const FEATURED = {
@@ -24,6 +23,19 @@ const FEATURED = {
     allHomesBtn: '#allHomesBtn'
 };
 
+// "Five ways to own by the sea": one card per item in the Ranges collection
+// (sortOrder), with the live "From" price. Rename the elements in the editor to
+// these IDs, or replace the IDs here with the ones in the Layers panel.
+const RANGES = {
+    repeater: '#rangesRepeater',
+    itemBox: '#rangeItemBox',     // the card: clicking it opens the range page
+    image: '#rangeImage',         // photo element; if the photo is the card's background, it is set there instead
+    title: '#rangeTitle',         // "Pre-Loved Homes"
+    strapline: '#rangeStrapline', // "Pre-owned static caravans..."
+    fromPrice: '#rangeFromPrice', // yellow pill "FROM £30,000" (text or button)
+    viewBtn: '#rangeViewBtn'      // "View range"
+};
+
 const NEWS = { section: '#newsSection', repeater: '#newsRepeater' };
 
 // Returns the element, or null if that ID is not on the page.
@@ -40,13 +52,15 @@ function find(id) {
 
 $w.onReady(async function () {
     const featuredRep = find(FEATURED.repeater);
+    const rangesRep = find(RANGES.repeater);
     const newsRep = find(NEWS.repeater);
 
-    const missing = [[FEATURED.repeater, featuredRep], [NEWS.repeater, newsRep]]
+    const missing = [[FEATURED.repeater, featuredRep], [RANGES.repeater, rangesRep], [NEWS.repeater, newsRep]]
         .filter(([, el]) => !el).map(([id]) => id);
     if (missing.length) console.warn('[Home] Repeaters not on the page (skipped):', missing.join(', '));
 
     if (featuredRep) setupFeaturedRepeater(featuredRep);
+    if (rangesRep) setupRangesRepeater(rangesRep);
     if (newsRep) setupNewsRepeater(newsRep);
 
     let data;
@@ -66,6 +80,9 @@ $w.onReady(async function () {
     }
     if (data.totalListed) setLink($w, FEATURED.allHomesBtn, '/homes-for-sale', 'View all ' + data.totalListed + ' homes');
 
+    // Keep the editor's designed cards if the Ranges collection comes back empty.
+    if (rangesRep && data.ranges.length) rangesRep.data = data.ranges;
+
     if (newsRep) newsRep.data = data.posts;
     show($w, NEWS.section, Boolean(newsRep) && data.posts.length > 0);
 });
@@ -84,6 +101,31 @@ function setupFeaturedRepeater(rep) {
         setText($item, FEATURED.badge, home.badges.join('  ·  '));
         setLink($item, FEATURED.viewBtn, home.url);
         onClickGo($item, FEATURED.itemBox, () => wixLocationFrontend.to(home.url));
+    });
+}
+
+// Texts take .text, buttons take .label.
+function setTextOrLabel($scope, id, value) {
+    let e = null;
+    try { e = $scope(id); } catch (err) { /* not on the page */ }
+    if (!e || !e.id || !value) return;
+    if (e.type === '$w.Button') e.label = value;
+    else e.text = value;
+}
+
+function setupRangesRepeater(rep) {
+    rep.onItemReady(($item, range) => {
+        // Photo element if there is one, otherwise the card's background.
+        let hasImage = false;
+        try { hasImage = Boolean($item(RANGES.image).id); } catch (err) { /* no image element */ }
+        if (hasImage) setImage($item, RANGES.image, range.image, range.title);
+        else setBoxBackground($item, RANGES.itemBox, range.image);
+        setText($item, RANGES.title, range.title);
+        setText($item, RANGES.strapline, range.strapline);
+        // "From £30,000" from live stock, or "Price on application". Upper case to match the design.
+        setTextOrLabel($item, RANGES.fromPrice, range.fromText.toUpperCase());
+        setLink($item, RANGES.viewBtn, range.url);
+        if (range.url) onClickGo($item, RANGES.itemBox, () => wixLocationFrontend.to(range.url));
     });
 }
 
